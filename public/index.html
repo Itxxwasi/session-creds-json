@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WASI-MD Session Generator</title>
+    <script src="/socket.io/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        .container {
+            background: white;
+            border-radius: 20px;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.3);
+            padding: 40px;
+            max-width: 500px;
+            width: 100%;
+            text-align: center;
+            transition: all 0.3s ease;
+        }
+
+        .welcome-screen {
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        .logo {
+            font-size: 60px;
+            margin-bottom: 20px;
+            animation: pulse 2s ease-in-out infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.05); }
+        }
+
+        h1 {
+            color: #333;
+            margin-bottom: 10px;
+            font-size: 32px;
+            font-weight: 700;
+        }
+
+        .subtitle {
+            color: #666;
+            margin-bottom: 20px;
+            font-size: 16px;
+        }
+
+        .welcome-message {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 25px;
+            border-radius: 15px;
+            margin: 30px 0;
+            font-size: 18px;
+            font-weight: 500;
+            box-shadow: 0 10px 30px rgba(102, 126, 234, 0.3);
+        }
+
+        .features {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin: 30px 0;
+        }
+
+        .feature-item {
+            display: flex;
+            align-items: center;
+            text-align: left;
+            padding: 15px;
+            background: #f8f9fa;
+            border-radius: 10px;
+            transition: all 0.3s ease;
+        }
+
+        .feature-item:hover {
+            background: #e9ecef;
+            transform: translateX(5px);
+        }
+
+        .feature-icon {
+            font-size: 24px;
+            margin-right: 15px;
+        }
+
+        .feature-text {
+            flex: 1;
+        }
+
+        .feature-text strong {
+            color: #667eea;
+            font-size: 16px;
+            display: block;
+            margin-bottom: 5px;
+        }
+
+        .feature-text span {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .qr-container {
+            background: #f8f9fa;
+            border-radius: 15px;
+            padding: 30px;
+            margin: 30px 0;
+            min-height: 300px;
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .qr-container.show {
+            display: flex;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        #qrCode {
+            max-width: 250px;
+            max-height: 250px;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .loading {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 18px 40px;
+            border-radius: 12px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            width: 100%;
+            margin-top: 20px;
+            box-shadow: 0 5px 15px rgba(102, 126, 234, 0.4);
+        }
+
+        .btn:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(102, 126, 234, 0.5);
+        }
+
+        .btn:active {
+            transform: translateY(-1px);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .status {
+            margin-top: 20px;
+            padding: 15px;
+            border-radius: 10px;
+            display: none;
+        }
+
+        .status.success {
+            background: #d4edda;
+            color: #155724;
+            border: 1px solid #c3e6cb;
+        }
+
+        .status.error {
+            background: #f8d7da;
+            color: #721c24;
+            border: 1px solid #f5c6cb;
+        }
+
+        .status.info {
+            background: #d1ecf1;
+            color: #0c5460;
+            border: 1px solid #bee5eb;
+        }
+
+        .instructions {
+            background: #fff3cd;
+            border: 1px solid #ffeaa7;
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+            text-align: left;
+            display: none;
+        }
+
+        .instructions.show {
+            display: block;
+            animation: fadeIn 0.5s ease-in;
+        }
+
+        .instructions h3 {
+            color: #856404;
+            margin-bottom: 10px;
+            font-size: 16px;
+        }
+
+        .instructions ol {
+            color: #856404;
+            margin-left: 20px;
+        }
+
+        .instructions li {
+            margin: 5px 0;
+            font-size: 14px;
+        }
+
+        #sessionId {
+            font-family: monospace;
+            background: #f8f9fa;
+            padding: 10px;
+            border-radius: 5px;
+            margin: 10px 0;
+            word-break: break-all;
+            font-size: 12px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div class="container welcome-screen" id="mainContainer">
+        <div class="logo">🤖</div>
+        <h1>WASI-MD</h1>
+        <p class="subtitle">WhatsApp Session Generator</p>
+
+        <div class="welcome-message">
+            👋 Welcome! Generate your WhatsApp bot session in seconds!
+        </div>
+
+        <div class="features">
+            <div class="feature-item">
+                <div class="feature-icon">⚡</div>
+                <div class="feature-text">
+                    <strong>Fast & Easy</strong>
+                    <span>Generate session credentials instantly</span>
+                </div>
+            </div>
+            <div class="feature-item">
+                <div class="feature-icon">🔒</div>
+                <div class="feature-text">
+                    <strong>Secure</strong>
+                    <span>Your credentials are safe and encrypted</span>
+                </div>
+            </div>
+            <div class="feature-item">
+                <div class="feature-icon">📱</div>
+                <div class="feature-text">
+                    <strong>Simple QR Scan</strong>
+                    <span>Scan QR code with WhatsApp to connect</span>
+                </div>
+            </div>
+        </div>
+
+        <button class="btn" onclick="getQRCode()" id="getQRBtn">
+            🎯 Click Here to Get QR Code
+        </button>
+
+        <div class="qr-container" id="qrContainer">
+            <div class="loading" id="loading">
+                <div class="spinner"></div>
+                <p>Generating QR Code...</p>
+            </div>
+            <img id="qrCode" alt="QR Code">
+        </div>
+
+        <button class="btn hidden" onclick="generateSession()" id="generateBtn">
+            🔄 Generate New Session
+        </button>
+
+        <div class="status info hidden" id="infoStatus">
+            <strong>ℹ️ Info:</strong> <span id="infoText"></span>
+        </div>
+
+        <div class="status success hidden" id="successStatus">
+            <strong>✅ Success:</strong> <span id="successText"></span>
+        </div>
+
+        <div class="status error hidden" id="errorStatus">
+            <strong>❌ Error:</strong> <span id="errorText"></span>
+        </div>
+
+        <div id="sessionInfo" class="hidden">
+            <div class="instructions">
+                <h3>📋 Session Information</h3>
+                <p><strong>Session ID:</strong></p>
+                <div id="sessionId"></div>
+                <p style="margin-top: 10px;"><strong>Status:</strong> <span id="connectionStatus">Disconnected</span></p>
+            </div>
+        </div>
+
+        <div class="instructions" id="howToUse">
+            <h3>📖 How to Use:</h3>
+            <ol>
+                <li>Click "Generate New Session"</li>
+                <li>Scan QR code with WhatsApp</li>
+                <li>Wait for connection success</li>
+                <li>Check your WhatsApp for session data</li>
+                <li>Save creds.json to your bot's session folder</li>
+            </ol>
+        </div>
+    </div>
+
+    <script>
+        const socket = io();
+        
+        let currentSessionId = null;
+
+        function getQRCode() {
+            // Hide welcome elements
+            document.getElementById('getQRBtn').classList.add('hidden');
+            document.querySelectorAll('.feature-item').forEach(el => el.style.display = 'none');
+            document.querySelector('.welcome-message').style.display = 'none';
+            
+            // Show QR container and instructions
+            document.getElementById('qrContainer').classList.add('show');
+            document.getElementById('howToUse').classList.add('show');
+            
+            // Generate session
+            generateSession();
+        }
+
+        socket.on('qr', (qrCodeImage) => {
+            console.log('QR Code received');
+            document.getElementById('loading').style.display = 'none';
+            document.getElementById('qrCode').src = qrCodeImage;
+            document.getElementById('qrCode').style.display = 'block';
+            showStatus('info', 'Scan this QR code with WhatsApp to generate session');
+        });
+
+        socket.on('connected', () => {
+            showStatus('info', 'Connected! Waiting for session data...');
+            document.getElementById('connectionStatus').textContent = 'Connected';
+        });
+
+        socket.on('success', (data) => {
+            currentSessionId = data.sessionId;
+            document.getElementById('sessionId').textContent = data.sessionId;
+            document.getElementById('sessionInfo').classList.remove('hidden');
+            showStatus('success', data.message);
+            document.getElementById('generateBtn').disabled = false;
+            document.getElementById('connectionStatus').textContent = 'Completed';
+            document.getElementById('generateBtn').classList.remove('hidden');
+        });
+
+        socket.on('error', (message) => {
+            showStatus('error', message);
+            document.getElementById('generateBtn').disabled = false;
+        });
+
+        function generateSession() {
+            currentSessionId = null;
+            document.getElementById('generateBtn').disabled = true;
+            document.getElementById('qrCode').style.display = 'none';
+            document.getElementById('loading').style.display = 'flex';
+            document.getElementById('sessionInfo').classList.add('hidden');
+            hideAllStatus();
+            
+            const sessionId = `wasi_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+            socket.emit('generate', { sessionId });
+        }
+
+        function showStatus(type, message) {
+            hideAllStatus();
+            
+            if (type === 'success') {
+                document.getElementById('successText').textContent = message;
+                document.getElementById('successStatus').classList.remove('hidden');
+            } else if (type === 'error') {
+                document.getElementById('errorText').textContent = message;
+                document.getElementById('errorStatus').classList.remove('hidden');
+            } else if (type === 'info') {
+                document.getElementById('infoText').textContent = message;
+                document.getElementById('infoStatus').classList.remove('hidden');
+            }
+        }
+
+        function hideAllStatus() {
+            document.getElementById('successStatus').classList.add('hidden');
+            document.getElementById('errorStatus').classList.add('hidden');
+            document.getElementById('infoStatus').classList.add('hidden');
+        }
+    </script>
+</body>
+</html>
